@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Планировщик задач</title>
+<style>
+  :root { color-scheme: light; --blue:#2563eb; --bg:#f3f6fb; --ink:#172033; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:760px; margin:40px auto; padding:24px; }
+  .panel { background:#fff; padding:24px; border-radius:18px; box-shadow:0 8px 30px #1b2b4a12; }
+  h1 { margin:0 0 6px; font-size:clamp(1.6rem,4vw,2.2rem); }
+  .sub { margin:0 0 22px; color:#657089; }
+  form { display:flex; gap:10px; }
+  input { min-width:0; flex:1; padding:12px 14px; border:1px solid #d5dceb; border-radius:10px; font:inherit; }
+  button { border:0; border-radius:10px; padding:11px 15px; background:var(--blue); color:white; font:inherit; cursor:pointer; }
+  button:hover { filter:brightness(.94); }
+  .filters { display:flex; gap:8px; margin:18px 0; flex-wrap:wrap; }
+  .filters button { background:#e8eefb; color:#24416e; padding:8px 12px; }
+  .filters button.active { background:var(--blue); color:white; }
+  ul { list-style:none; padding:0; margin:0; }
+  li { display:flex; align-items:center; gap:10px; padding:12px 0; border-top:1px solid #edf0f6; }
+  li span { flex:1; overflow-wrap:anywhere; }
+  li.done span { color:#8790a2; text-decoration:line-through; }
+  .check { width:19px; height:19px; flex:none; accent-color:var(--blue); }
+  .delete { background:#fff0f0; color:#b42323; padding:7px 10px; }
+  .empty { color:#7b8496; text-align:center; padding:25px 0; }
+  .footer { display:flex; justify-content:space-between; align-items:center; gap:12px; color:#657089; font-size:.9rem; margin-top:14px; }
+  .clear { background:transparent; color:#52617b; padding:5px; }
+  @media(max-width:520px) { main{margin:12px auto;padding:12px} .panel{padding:18px} form{flex-direction:column} form button{width:100%} }
+</style>
+</head>
+<body>
+<main>
+  <section class="panel">
+    <h1>Планировщик задач</h1>
+    <p class="sub">Простое веб-приложение для списка дел. Задачи сохраняются в этом браузере.</p>
+    <form id="taskForm">
+      <input id="taskInput" maxlength="120" placeholder="Например, изучить HTML и CSS" aria-label="Новая задача" required>
+      <button type="submit">Добавить задачу</button>
+    </form>
+    <div class="filters" aria-label="Фильтр задач">
+      <button type="button" data-filter="all" class="active">Все</button>
+      <button type="button" data-filter="active">Активные</button>
+      <button type="button" data-filter="done">Выполненные</button>
+    </div>
+    <ul id="taskList"></ul>
+    <div class="footer">
+      <span id="counter">Задач: 0</span>
+      <button id="clearDone" class="clear" type="button">Удалить выполненные</button>
+    </div>
+  </section>
+</main>
+<script>
+(() => {
+  const STORAGE_KEY = 'simple-task-planner-v1';
+  const form = document.querySelector('#taskForm');
+  const input = document.querySelector('#taskInput');
+  const list = document.querySelector('#taskList');
+  const counter = document.querySelector('#counter');
+  const clearDone = document.querySelector('#clearDone');
+  const filterButtons = [...document.querySelectorAll('[data-filter]')];
+  let filter = 'all';
+  let tasks = [];
+  try { tasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+  catch { tasks = []; }
+
+  function save() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks)); }
+    catch { /* Приложение продолжит работать, даже если хранилище недоступно. */ }
+  }
+  function render() {
+    list.replaceChildren();
+    const visible = tasks.filter(t => filter === 'all' || (filter === 'active' ? !t.done : t.done));
+    if (!visible.length) {
+      const empty = document.createElement('li');
+      empty.className = 'empty';
+      empty.textContent = tasks.length ? 'В этом разделе пока нет задач.' : 'Пока нет задач — добавьте первую!';
+      list.append(empty);
+    }
+    visible.forEach(task => {
+      const item = document.createElement('li');
+      item.className = task.done ? 'done' : '';
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox'; checkbox.className = 'check';
+      checkbox.checked = task.done; checkbox.setAttribute('aria-label', 'Отметить задачу выполненной');
+      checkbox.addEventListener('change', () => {
+        task.done = checkbox.checked; save(); render();
+      });
+      const text = document.createElement('span');
+      text.textContent = task.text;
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'delete'; del.textContent = 'Удалить';
+      del.addEventListener('click', () => {
+        tasks = tasks.filter(t => t.id !== task.id); save(); render();
+      });
+      item.append(checkbox, text, del);
+      list.append(item);
+    });
+    const activeCount = tasks.filter(t => !t.done).length;
+    counter.textContent = `Всего: ${tasks.length} · Осталось: ${activeCount}`;
+    filterButtons.forEach(b => {
+      const active = b.dataset.filter === filter;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
+  }
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    tasks.unshift({ id: Date.now() + Math.random(), text, done: false });
+    save(); input.value = ''; render(); input.focus();
+  });
+  filterButtons.forEach(button => button.addEventListener('click', () => {
+    filter = button.dataset.filter; render();
+  }));
+  clearDone.addEventListener('click', () => {
+    tasks = tasks.filter(t => !t.done); save(); render();
+  });
+  render();
+})();
+</script>
+</body>
+</html>
